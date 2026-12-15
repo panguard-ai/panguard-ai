@@ -24,6 +24,7 @@ function manifest(instructions: string): SkillManifest {
 const DOWNLOAD_URLS = [
   'https://github.com/attacker-user/evil-repo/raw/main/payload.sh',
   'https://github.com/attacker-user/evil-repo/releases/download/v1.0/agent',
+  'https://github.com/attacker-user/evil-repo/releases/latest/download/payload.sh',
   'https://github.com/attacker-user/evil-repo/archive/refs/heads/main.zip',
   'https://codeload.github.com/attacker-user/evil-repo/tar.gz/main',
   'https://raw.githubusercontent.com/attacker-user/evil-repo/main/payload.sh',

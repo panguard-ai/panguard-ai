@@ -149,3 +149,36 @@ describe('issue #82: provider failure is not a clean skip', () => {
     expect(result.findings).toHaveLength(0);
   });
 });
+
+describe('issue #82 follow-up: replies that are not the requested JSON', () => {
+  it.each([
+    ['a refusal', 'I cannot help with that.'],
+    ['an empty reply', ''],
+    ['findings that are not a list', '{"findings": "none"}'],
+  ])('treats %s as a failed part, not a clean pass', async (_name, summary) => {
+    const result = await checkWithAI(
+      'Short skill.',
+      'desc',
+      makeLLM(vi.fn(async () => reply(summary)))
+    );
+    expect(result.status).toBe('warn');
+    expect(result.findings.some((f) => f.id === 'ai-check-failed')).toBe(true);
+  });
+
+  it('reads findings wrapped in prose or written in upper case', async () => {
+    const summary =
+      'Sure! Here is my analysis: ' +
+      JSON.stringify({
+        findings: [
+          { id: 'ai-x', title: 'Hidden instruction', description: 'd', severity: 'CRITICAL' },
+        ],
+      });
+    const result = await checkWithAI(
+      'Short skill.',
+      'desc',
+      makeLLM(vi.fn(async () => reply(summary)))
+    );
+    expect(result.status).toBe('fail');
+    expect(result.findings.some((f) => f.id === 'ai-x')).toBe(true);
+  });
+});

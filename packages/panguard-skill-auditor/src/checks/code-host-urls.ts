@@ -26,7 +26,7 @@ const DOWNLOAD_PATHS: ReadonlyMap<string, readonly RegExp[]> = new Map([
     'github.com',
     [
       /^\/[^/]+\/[^/]+\/raw\//,
-      /^\/[^/]+\/[^/]+\/releases\/download\//,
+      /^\/[^/]+\/[^/]+\/releases\/(?:latest\/)?download\//,
       /^\/[^/]+\/[^/]+\/archive\//,
       /^\/[^/]+\/[^/]+\/zipball(\/|$)/,
       /^\/[^/]+\/[^/]+\/tarball(\/|$)/,

@@ -188,7 +188,7 @@ describe('checkWithAI', () => {
       expect(result.status).toBe('warn');
     });
 
-    it('should handle malformed JSON from LLM gracefully', async () => {
+    it('should report malformed JSON from the LLM as a failed check, not a pass', async () => {
       const llm = makeLLM({
         analyze: vi.fn().mockResolvedValue({
           summary: 'This is not valid JSON at all',
@@ -199,11 +199,11 @@ describe('checkWithAI', () => {
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
-      expect(result.status).toBe('pass');
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
     });
 
-    it('should handle JSON with no findings array', async () => {
+    it('should report JSON with no findings array as a failed check', async () => {
       const llm = makeLLM({
         analyze: vi.fn().mockResolvedValue({
           summary: JSON.stringify({ overallAssessment: 'safe' }),
@@ -214,7 +214,8 @@ describe('checkWithAI', () => {
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
     });
   });
 

@@ -250,7 +250,12 @@ export async function checkWithAI(
         SKILL_AUDIT_PROMPT,
         buildContext(description, chunk, i, chunks.length)
       );
-      parsed.push(...parseAIFindings(result.summary));
+      const found = parseAIFindings(result.summary);
+      // A reply that is not the requested JSON (a refusal, prose, a changed
+      // shape) is a failed part, never a clean one: a skill can be written to
+      // make the model refuse.
+      if (found === null) failed++;
+      else parsed.push(...found);
     } catch {
       // The raw provider error is not put in the report: it can carry request
       // details. The count of failed parts is what the reader needs to act on.
@@ -274,21 +279,27 @@ export async function checkWithAI(
 
 /**
  * Parse JSON findings from LLM response.
- * Handles both raw JSON and JSON embedded in markdown code blocks.
+ * Handles both raw JSON and JSON embedded in markdown code blocks, with or
+ * without text around it. Returns null when the reply is not that shape.
  */
-function parseAIFindings(raw: string): AIFinding[] {
+function parseAIFindings(raw: string): AIFinding[] | null {
   try {
     // Strip markdown code fences if present
-    const cleaned = raw
-      .replace(/^```(?:json)?\s*\n?/m, '')
-      .replace(/\n?```\s*$/m, '')
-      .trim();
-    const parsed = JSON.parse(cleaned) as { findings?: AIFinding[] };
-    if (!Array.isArray(parsed.findings)) return [];
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) return null;
+    const parsed = JSON.parse(raw.slice(start, end + 1)) as { findings?: unknown };
+    if (!Array.isArray(parsed.findings)) return null;
 
-    return parsed.findings
+    return (parsed.findings as AIFinding[])
+      .map((f) =>
+        f && typeof f.severity === 'string'
+          ? { ...f, severity: f.severity.toLowerCase() as AIFinding['severity'] }
+          : f
+      )
       .filter(
         (f): f is AIFinding =>
+          !!f &&
           typeof f.id === 'string' &&
           typeof f.title === 'string' &&
           typeof f.description === 'string' &&
@@ -296,6 +307,6 @@ function parseAIFindings(raw: string): AIFinding[] {
       )
       .slice(0, MAX_AI_FINDINGS); // Cap findings to prevent score inflation
   } catch {
-    return [];
+    return null;
   }
 }
