@@ -7,6 +7,7 @@
  * - abuse.ch URLhaus (malicious URLs)
  * - abuse.ch Feodo Tracker (banking trojan C2)
  * - GreyNoise Community API (internet scanners)
+ * - NetAPI honeypot attackers (opt-in: IPs that attacked honeypot sensors, last 48h)
  *
  * All feeds are free. ThreatFox and URLhaus need an abuse.ch Auth-Key (they answer
  * 401 without one), AbuseIPDB needs an API key and is optional.
@@ -20,7 +21,13 @@ import type { ThreatIntelEntry } from './types.js';
 const logger = createLogger('threat-intel-feeds');
 
 /** Feed source identifier / 情報源識別 */
-export type FeedSource = 'threatfox' | 'urlhaus' | 'feodotracker' | 'greynoise' | 'abuseipdb';
+export type FeedSource =
+  | 'threatfox'
+  | 'urlhaus'
+  | 'feodotracker'
+  | 'greynoise'
+  | 'abuseipdb'
+  | 'netapi';
 
 /** Individual IoC (Indicator of Compromise) / 入侵指標 */
 export interface IoC {
@@ -61,6 +68,8 @@ export interface FeedManagerConfig {
   maxIoCs: number;
   /** Optional AbuseIPDB API key / 可選的 AbuseIPDB API key */
   abuseIPDBKey?: string;
+  /** Opt in to the NetAPI honeypot attacker feed (off by default) / 選用 NetAPI 蜜罐攻擊者情報源 */
+  enableNetAPIFeed?: boolean;
   /** Enable/disable specific feeds / 啟用/停用特定情報源 */
   enabledFeeds: FeedSource[];
   /** Request timeout in ms / 請求逾時 */
@@ -93,9 +102,17 @@ export class ThreatIntelFeedManager {
   private lastSuccessfulUpdate: Map<FeedSource, number> = new Map();
 
   constructor(config: Partial<FeedManagerConfig> = {}) {
-    this.config = { ...DEFAULT_CONFIG, ...config };
+    // Copy the feed list so that the pushes below never change DEFAULT_CONFIG
+    this.config = {
+      ...DEFAULT_CONFIG,
+      ...config,
+      enabledFeeds: [...(config.enabledFeeds ?? DEFAULT_CONFIG.enabledFeeds)],
+    };
     if (config.abuseIPDBKey && !this.config.enabledFeeds.includes('abuseipdb')) {
       this.config.enabledFeeds.push('abuseipdb');
+    }
+    if (config.enableNetAPIFeed && !this.config.enabledFeeds.includes('netapi')) {
+      this.config.enabledFeeds.push('netapi');
     }
   }
 
@@ -340,6 +357,9 @@ export class ThreatIntelFeedManager {
           break;
         case 'abuseipdb':
           count = await this.fetchAbuseIPDB();
+          break;
+        case 'netapi':
+          count = await this.fetchNetAPI();
           break;
       }
       const now = Date.now();
@@ -601,6 +621,44 @@ export class ThreatIntelFeedManager {
   }
 
   /**
+   * NetAPI honeypot attackers (opt-in) - IPv4 addresses that attacked NetAPI's
+   * honeypot sensors in the last 48 hours (password guessing, exploit attempts,
+   * malware delivery). Plain list, one address per line, regenerated hourly,
+   * no key required, CC BY 4.0: every IoC carries the list page as its
+   * reference for attribution.
+   */
+  private async fetchNetAPI(): Promise<number> {
+    const res = await fetchWithTimeout(
+      NETAPI_FEED_URL,
+      {
+        method: 'GET',
+      },
+      this.config.requestTimeoutMs
+    );
+    ensureOk(res, 'netapi');
+    const text = await readTextCapped(res, NETAPI_MAX_BODY_BYTES, 'netapi');
+
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const line of text.split('\n')) {
+      const ip = line.trim();
+      if (!isIPv4(ip)) continue;
+      this.addIoC({
+        type: 'ip',
+        value: ip,
+        threatType: 'scanner:honeypot_attacker',
+        source: 'netapi',
+        confidence: 80,
+        lastSeen: now,
+        tags: ['honeypot'],
+        reference: NETAPI_REFERENCE_URL,
+      });
+      count++;
+    }
+    return count;
+  }
+
+  /**
    * AbuseIPDB check (requires API key, optional)
    */
   private async fetchAbuseIPDB(): Promise<number> {
@@ -694,6 +752,51 @@ function ensureOk(res: Response, source: FeedSource): void {
   if (!res.ok) {
     throw new Error(`${source} answered HTTP ${res.status}`);
   }
+}
+
+/** NetAPI feed: list URL, attribution page and body size cap (the list is ~0.5 MB) */
+const NETAPI_FEED_URL = 'https://netapi.com/api2/netapi-compromised-ips.txt';
+const NETAPI_REFERENCE_URL = 'https://netapi.com/compromised-ips/';
+const NETAPI_MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Read a text body, failing the update when it is larger than maxBytes
+ * (checked on Content-Length first, then while streaming).
+ */
+async function readTextCapped(
+  res: Response,
+  maxBytes: number,
+  source: FeedSource
+): Promise<string> {
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`${source} answer is larger than ${maxBytes} bytes`);
+  }
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(`${source} answer is larger than ${maxBytes} bytes`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+/** Strict dotted-quad IPv4 check / 嚴格 IPv4 格式檢查 */
+function isIPv4(value: string): boolean {
+  const parts = value.split('.');
+  return (
+    parts.length === 4 &&
+    parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255 && String(Number(p)) === p)
+  );
 }
 
 /** Fetch with timeout / 含逾時的 fetch */
