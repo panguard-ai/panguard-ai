@@ -777,6 +777,7 @@ SENTRY_DSN=https://xxxx@sentry.io/1234
 
 # ── 其他 ────────────────────────────────────────────
 ABUSEIPDB_KEY=api-key                            # IP 信譽查詢
+PANGUARD_NETAPI_FEED=1                           # NetAPI 蜜罐 IP 情報源 (選用)
 PANGUARD_CREDENTIAL_KEY=32-byte-hex              # 認證加密金鑰
 ```
 

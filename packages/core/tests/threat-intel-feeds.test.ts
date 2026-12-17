@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ThreatIntelFeedManager, type IoC } from '../src/monitor/threat-intel-feeds.js';
 
 describe('ThreatIntelFeedManager', () => {
@@ -186,5 +186,99 @@ describe('ThreatIntelFeedManager', () => {
     expect(health[0].degraded).toBe(true);
 
     mgr.stop();
+  });
+
+  // -------------------------------------------------------------------------
+  // HTTP error handling / HTTP 錯誤處理
+  // -------------------------------------------------------------------------
+
+  describe('with a mocked fetch', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('should report a feed that answers 401 as failed, not as an empty success', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response('{"error": "Unauthorized"}', { status: 401 }))
+      );
+
+      const mgr = new ThreatIntelFeedManager({
+        enabledFeeds: ['threatfox', 'urlhaus', 'feodotracker'],
+        requestTimeoutMs: 5000,
+      });
+      const results = await mgr.updateAll();
+
+      expect(results.map((r) => r.success)).toEqual([false, false, false]);
+      expect(results[0]?.error).toContain('HTTP 401');
+      expect(mgr.getFeedHealth().every((h) => h.stale)).toBe(true);
+      mgr.stop();
+    });
+
+    it('should load the opt-in NetAPI list as scanner IoCs and skip non-IPv4 lines', async () => {
+      const body = '198.51.100.7\n203.0.113.42\n\n# comment\n2001:db8::1\n999.1.1.1\n01.2.3.4\n';
+      const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const mgr = new ThreatIntelFeedManager({ enabledFeeds: ['netapi'], requestTimeoutMs: 5000 });
+      const [result] = await mgr.updateAll();
+
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(
+        'https://netapi.com/api2/netapi-compromised-ips.txt'
+      );
+      expect(result).toMatchObject({ source: 'netapi', success: true, iocCount: 2 });
+      expect(mgr.getIPCount()).toBe(2);
+      const ioc = mgr.checkIP('203.0.113.42');
+      expect(ioc).toMatchObject({
+        source: 'netapi',
+        type: 'ip',
+        reference: 'https://netapi.com/compromised-ips/',
+      });
+      expect(ioc && mgr.toThreatIntelEntry(ioc)?.type).toBe('scanner');
+      expect(mgr.checkIP('999.1.1.1')).toBeUndefined();
+      mgr.stop();
+    });
+
+    it('should fail the NetAPI update when the answer is larger than the cap', async () => {
+      const big = '198.51.100.7\n'.repeat(400_000); // ~5.2 MB, cap is 4 MiB
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(() =>
+          Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode(big));
+                  controller.close();
+                },
+              }),
+              { status: 200 }
+            )
+          )
+        )
+      );
+
+      const mgr = new ThreatIntelFeedManager({ enabledFeeds: ['netapi'], requestTimeoutMs: 5000 });
+      const [result] = await mgr.updateAll();
+
+      expect(result).toMatchObject({ source: 'netapi', success: false, iocCount: 0 });
+      expect(result?.error).toContain('larger than');
+      expect(mgr.getIPCount()).toBe(0);
+      mgr.stop();
+    });
+
+    it('should keep NetAPI out of the default feeds unless enableNetAPIFeed is set', () => {
+      const plain = new ThreatIntelFeedManager();
+      expect(plain.getFeedHealth().map((h) => h.source)).not.toContain('netapi');
+
+      const optedIn = new ThreatIntelFeedManager({ enableNetAPIFeed: true });
+      expect(optedIn.getFeedHealth().map((h) => h.source)).toContain('netapi');
+
+      const again = new ThreatIntelFeedManager();
+      expect(again.getFeedHealth().map((h) => h.source)).not.toContain('netapi');
+      plain.stop();
+      optedIn.stop();
+      again.stop();
+    });
   });
 });
