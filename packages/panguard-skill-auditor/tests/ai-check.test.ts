@@ -163,17 +163,18 @@ describe('checkWithAI', () => {
   });
 
   describe('LLM error handling', () => {
-    it('should return empty findings when LLM.analyze throws', async () => {
+    it('should report a warn (not a skip) when LLM.analyze throws', async () => {
       const llm = makeLLM({
         analyze: vi.fn().mockRejectedValue(new Error('API rate limit exceeded')),
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
-      expect(result.status).toBe('info');
-      // Optional Layer 2 failure degrades to a clean skip — never an alarming
-      // "Error", and never leaks the raw provider error message to the user.
-      expect(result.label).toContain('Skipped');
+      // A configured provider that fails is not a clean skip (#82): it is a
+      // warn with one explicit finding, and the raw provider error message is
+      // still never shown to the user.
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
+      expect(result.label).not.toContain('Skipped');
       expect(result.label).not.toContain('rate limit');
     });
 
@@ -183,12 +184,11 @@ describe('checkWithAI', () => {
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
-      expect(result.status).toBe('info');
-      expect(result.label).toContain('Skipped');
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
     });
 
-    it('should handle malformed JSON from LLM gracefully', async () => {
+    it('should report malformed JSON from the LLM as a failed check, not a pass', async () => {
       const llm = makeLLM({
         analyze: vi.fn().mockResolvedValue({
           summary: 'This is not valid JSON at all',
@@ -199,11 +199,11 @@ describe('checkWithAI', () => {
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
-      expect(result.status).toBe('pass');
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
     });
 
-    it('should handle JSON with no findings array', async () => {
+    it('should report JSON with no findings array as a failed check', async () => {
       const llm = makeLLM({
         analyze: vi.fn().mockResolvedValue({
           summary: JSON.stringify({ overallAssessment: 'safe' }),
@@ -214,7 +214,8 @@ describe('checkWithAI', () => {
       });
 
       const result = await checkWithAI('instructions', 'desc', llm);
-      expect(result.findings).toHaveLength(0);
+      expect(result.findings.map((f) => f.id)).toEqual(['ai-check-failed']);
+      expect(result.status).toBe('warn');
     });
   });
 

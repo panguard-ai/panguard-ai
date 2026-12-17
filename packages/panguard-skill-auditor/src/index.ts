@@ -14,6 +14,7 @@ import { checkManifest } from './checks/manifest-check.js';
 import { checkInstructions } from './checks/instruction-check.js';
 import { checkCode } from './checks/code-check.js';
 import { checkDependencies } from './checks/dependency-check.js';
+import { collectBundledScripts } from './bundled-scripts.js';
 import { checkPermissions } from './checks/permission-check.js';
 import { checkWithAI } from './checks/ai-check.js';
 import { checkWithATR } from './checks/atr-check.js';
@@ -53,7 +54,9 @@ export async function auditSkill(skillDir: string, options?: AuditOptions): Prom
 
   if (manifest) {
     checks.push(checkInstructions(manifest.instructions));
-    checks.push(checkDependencies(manifest));
+    // URLs and installs in shipped scripts count too, not only SKILL.md (#82)
+    const { scripts } = await collectBundledScripts(skillDir);
+    checks.push(checkDependencies(manifest, scripts));
     checks.push(checkPermissions(manifest));
   }
 
