@@ -360,7 +360,7 @@ The `ThreatIntelFeedManager` (`packages/core/src/monitor/threat-intel-feeds.ts`)
 | Method    | POST (query: `get_iocs`, days: 1)        |
 | IoC Types | IP, URL, domain, hash                    |
 | Data      | Recent malware indicators of compromise  |
-| Auth      | None required (free API)                 |
+| Auth      | abuse.ch Auth-Key (401 without one)      |
 | Update    | Bulk fetch on startup, then hourly       |
 
 #### 2. URLhaus (abuse.ch)
@@ -371,7 +371,7 @@ The `ThreatIntelFeedManager` (`packages/core/src/monitor/threat-intel-feeds.ts`)
 | Method     | GET                                                      |
 | IoC Types  | URL, IP (extracted from host)                            |
 | Data       | Recent malicious URLs used for malware distribution      |
-| Auth       | None required (free API)                                 |
+| Auth       | abuse.ch Auth-Key (401 without one)                      |
 | Confidence | Online URLs: 90, Offline URLs: 50                        |
 
 #### 3. Feodo Tracker (abuse.ch)

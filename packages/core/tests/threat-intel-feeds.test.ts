@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ThreatIntelFeedManager, type IoC } from '../src/monitor/threat-intel-feeds.js';
 
 describe('ThreatIntelFeedManager', () => {
@@ -186,5 +186,33 @@ describe('ThreatIntelFeedManager', () => {
     expect(health[0].degraded).toBe(true);
 
     mgr.stop();
+  });
+
+  // -------------------------------------------------------------------------
+  // HTTP error handling / HTTP 錯誤處理
+  // -------------------------------------------------------------------------
+
+  describe('with a mocked fetch', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('should report a feed that answers 401 as failed, not as an empty success', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response('{"error": "Unauthorized"}', { status: 401 }))
+      );
+
+      const mgr = new ThreatIntelFeedManager({
+        enabledFeeds: ['threatfox', 'urlhaus', 'feodotracker'],
+        requestTimeoutMs: 5000,
+      });
+      const results = await mgr.updateAll();
+
+      expect(results.map((r) => r.success)).toEqual([false, false, false]);
+      expect(results[0]?.error).toContain('HTTP 401');
+      expect(mgr.getFeedHealth().every((h) => h.stale)).toBe(true);
+      mgr.stop();
+    });
   });
 });
