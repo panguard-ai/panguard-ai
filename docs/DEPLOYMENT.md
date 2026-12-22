@@ -426,6 +426,7 @@ curl -H "Authorization: Bearer your-secure-token" \
 | `ANTHROPIC_API_KEY`      | (none)                   | Claude API key for cloud AI               |
 | `OPENAI_API_KEY`         | (none)                   | OpenAI API key for cloud AI               |
 | `ABUSEIPDB_KEY`          | (none)                   | AbuseIPDB API key for threat intel        |
+| `PANGUARD_NETAPI_FEED`   | (off)                    | `1` enables the NetAPI honeypot IP feed   |
 
 ### Manager Server
 

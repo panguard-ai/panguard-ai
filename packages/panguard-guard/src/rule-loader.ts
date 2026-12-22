@@ -239,6 +239,7 @@ export async function initEngines(
 
   const feedManager = new ThreatIntelFeedManager({
     abuseIPDBKey: process.env['ABUSEIPDB_KEY'],
+    enableNetAPIFeed: process.env['PANGUARD_NETAPI_FEED'] === '1',
   });
   setFeedManager(feedManager);
 
