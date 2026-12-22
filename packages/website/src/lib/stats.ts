@@ -318,7 +318,7 @@ export const STATS = {
     upstreamMerged: ['Microsoft AGT', 'Cisco AI Defense'] as const,
   },
   /** Written by the ATR Stats Sync Bot. */
-  lastUpdated: '2026-12-17T18:24:32.883Z',
+  lastUpdated: '2026-12-22T14:34:03.427Z',
 } as const;
 
 export type Stats = typeof STATS;
