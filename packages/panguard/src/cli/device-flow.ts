@@ -151,6 +151,17 @@ export async function pollOnce(
 }
 
 /**
+ * Spawn a detached opener. A missing binary (xdg-open on a headless box) is
+ * reported as an async 'error' event, which try/catch cannot see; without a
+ * listener it crashes the process.
+ */
+function launch(command: string, args: string[]): void {
+  const child = spawn(command, args, { stdio: 'ignore', detached: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
+/**
  * Open the user's default browser at `url`. Best-effort; never throws.
  * macOS → `open`, Linux → `xdg-open`, Windows → `start` (via cmd /c).
  */
@@ -158,17 +169,17 @@ export function openBrowser(url: string): void {
   try {
     const platform = process.platform;
     if (platform === 'darwin') {
-      spawn('open', [url], { stdio: 'ignore', detached: true }).unref();
+      launch('open', [url]);
       return;
     }
     if (platform === 'win32') {
       // `start` is a cmd builtin, so we have to go through cmd.exe.
       // Empty string as first arg is a quirk of `start` to support quoted URLs.
-      spawn('cmd', ['/c', 'start', '""', url], { stdio: 'ignore', detached: true }).unref();
+      launch('cmd', ['/c', 'start', '""', url]);
       return;
     }
     // Assume Linux / other UNIX.
-    spawn('xdg-open', [url], { stdio: 'ignore', detached: true }).unref();
+    launch('xdg-open', [url]);
   } catch {
     // Ignore — user can still click the printed URL.
   }
