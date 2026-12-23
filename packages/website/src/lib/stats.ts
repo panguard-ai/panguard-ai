@@ -33,23 +33,23 @@ export const STATS = {
    * outward count. They describe the ATR standard. The panguard.ai web scanner
    * runs a separate, older bundle: see `scanner` below.
    */
-  atrVersion: '4.3.1',
+  atrVersion: '4.4.0',
   /**
    * Effective rules in the shipped npm package (v4.1.5: 829 rule files, of
    * which 5 draft and 2 deprecated are not loaded by the engine, so 822).
    * Written by the ATR Stats Sync Bot; do not hand-edit.
    */
-  atrRules: 836,
+  atrRules: 842,
   /**
    * Detection conditions across the same effective rules (npm 4.1.5: 3,416).
    * Written by the ATR Stats Sync Bot alongside atrRules; do not hand-edit.
    */
-  atrPatterns: 3_455,
-  totalRules: 836,
+  atrPatterns: 3_479,
+  totalRules: 842,
   /** Use this for all user-facing display — avoids stale hardcoded counts. */
-  totalRulesDisplay: '836' as const,
+  totalRulesDisplay: '842' as const,
   /** Separate display for honest breakdown */
-  atrRulesDisplay: '836' as const,
+  atrRulesDisplay: '842' as const,
   /**
    * What the panguard.ai web scanner (/api/scan) runs: src/lib/atr-rules-compiled.json,
    * the effective rules of the agent-threat-rules release this workspace resolves,
