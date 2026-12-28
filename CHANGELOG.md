@@ -4,6 +4,12 @@ All notable changes to Panguard AI will be documented in this file.
 
 ## [Unreleased]
 
+- **Threat intel feeds that answer an error are reported as failed.** ThreatFox
+  and URLhaus answer 401 without an abuse.ch Auth-Key, and the feed manager
+  recorded that as a successful update with no IoCs, so both feeds looked fresh.
+  A non-2xx answer from ThreatFox, URLhaus or Feodo Tracker is now a failed
+  update, and the feed goes stale / degraded as the health check intends.
+
 - **Long tool-call input is scanned, with limits.** The rule engine skips any
   field longer than 100,000 characters, so a large Write, Edit or MCP tool
   argument used to pass unscanned. The hook and the MCP proxy now scan such

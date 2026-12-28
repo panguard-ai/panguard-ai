@@ -8,7 +8,8 @@
  * - abuse.ch Feodo Tracker (banking trojan C2)
  * - GreyNoise Community API (internet scanners)
  *
- * All feeds are free and require no registration (except AbuseIPDB which is optional).
+ * All feeds are free. ThreatFox and URLhaus need an abuse.ch Auth-Key (they answer
+ * 401 without one), AbuseIPDB needs an API key and is optional.
  *
  * @module @panguard-ai/core/monitor/threat-intel-feeds
  */
@@ -382,6 +383,7 @@ export class ThreatIntelFeedManager {
       },
       this.config.requestTimeoutMs
     );
+    ensureOk(res, 'threatfox');
 
     const data = (await res.json()) as {
       query_status: string;
@@ -441,6 +443,7 @@ export class ThreatIntelFeedManager {
       },
       this.config.requestTimeoutMs
     );
+    ensureOk(res, 'urlhaus');
 
     const data = (await res.json()) as {
       urls?: Array<{
@@ -497,6 +500,7 @@ export class ThreatIntelFeedManager {
       },
       this.config.requestTimeoutMs
     );
+    ensureOk(res, 'feodotracker');
 
     const data = (await res.json()) as Array<{
       ip_address: string;
@@ -678,6 +682,17 @@ export class ThreatIntelFeedManager {
         this.ipIndex.delete(ioc.value);
       }
     }
+  }
+}
+
+/**
+ * Treat a non-2xx answer as a failed update, so that a feed which stopped
+ * serving data (e.g. 401 without an API key) is reported as stale/degraded
+ * instead of a successful update with zero IoCs.
+ */
+function ensureOk(res: Response, source: FeedSource): void {
+  if (!res.ok) {
+    throw new Error(`${source} answered HTTP ${res.status}`);
   }
 }
 
